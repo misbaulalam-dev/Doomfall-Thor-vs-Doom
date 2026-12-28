@@ -20,6 +20,8 @@ import {
   computeStarsEarned,
   getCampaignLevel,
   getDoomTierConfig,
+  getEffectiveCooldown,
+  getThorCooldownReduction,
   getThorPowerLevel,
   getThorUpgradeStats,
   getUnlockedAbilities,
@@ -33,12 +35,16 @@ import {
   ARENA_HALF_WIDTH,
   COYOTE_TIME,
   DIFFICULTY_CONFIGS,
+  DOOM_DODGE_COOLDOWN,
+  DOOM_DODGE_STAMINA_COST,
   DOOM_MAX_ABSORB_LIGHTNING,
   DOOM_MAX_HP,
+  DOOM_MAX_STAMINA,
   DOOM_MOVES,
   DOOM_PHASE_2_RATIO,
   DOOM_PHASE_3_RATIO,
   DOOM_SHIELD_MAX_HP,
+  DOOM_STAMINA_REGEN,
   DOOM_WALK_SPEED,
   FIGHTER_HALF_HEIGHT,
   FIGHTER_RADIUS,
@@ -57,12 +63,23 @@ import {
   THOR_DODGE_DURATION,
   THOR_DODGE_IFRAMES,
   THOR_DODGE_SPEED,
+  THOR_DODGE_STAMINA_COST,
   THOR_FLIGHT_ACCEL,
+  THOR_FLIGHT_COOLDOWN,
   THOR_FLIGHT_MAX_FUEL,
+  THOR_GUARD_MIN_STAMINA,
+  THOR_GUARD_STAMINA_DRAIN,
+  THOR_HEAVY_COOLDOWN,
+  THOR_JUMP_COOLDOWN,
   THOR_JUMP_VEL,
+  THOR_LIGHT_COOLDOWN,
+  THOR_LIGHTNING_COOLDOWN,
   THOR_MAX_HP,
   THOR_MAX_STAMINA,
   THOR_MOVES,
+  THOR_SLAM_COOLDOWN,
+  THOR_THROW_COOLDOWN,
+  THOR_ULTIMATE_COOLDOWN,
   THOR_STAMINA_REGEN,
   THOR_WALK_SPEED,
   getMoveDef,
@@ -128,6 +145,7 @@ interface FighterEntity {
   cooldowns: Record<string, number>;
   // Thor extras
   flightFuel: number;
+  flightActive: boolean;
   awakened: boolean;
   awakenTimer: number;
   // Doom extras
@@ -222,10 +240,10 @@ function createInitialFighter(id: 'thor' | 'doom', maxHp: number, startX: number
     coyoteTimer: 0,
     hp: maxHp,
     maxHp,
-    stamina: THOR_MAX_STAMINA,
-    maxStamina: THOR_MAX_STAMINA,
+    stamina: id === 'thor' ? THOR_MAX_STAMINA : DOOM_MAX_STAMINA,
+    maxStamina: id === 'thor' ? THOR_MAX_STAMINA : DOOM_MAX_STAMINA,
     staminaDelay: 0,
-    energy: id === 'thor' ? 35 : 0,
+    energy: id === 'thor' ? 35 : 20,
     state: 'idle',
     stateTimer: 0,
     moveId: null,
@@ -245,6 +263,7 @@ function createInitialFighter(id: 'thor' | 'doom', maxHp: number, startX: number
     hitFlash: 0,
     cooldowns: {},
     flightFuel: THOR_FLIGHT_MAX_FUEL,
+    flightActive: false,
     awakened: false,
     awakenTimer: 0,
     shieldActive: false,
@@ -1190,11 +1209,25 @@ export class GameEngine {
         this.emitHud();
       } else if (advanced) {
         const nextStep = this.tutorial.currentStep();
-        if (nextStep.id === 'ultimate') this.thor.energy = 100;
-        if (nextStep.id === 'awakening') this.thor.energy = Math.max(this.thor.energy, 60);
+        if (nextStep.id === 'heavy') this.thor.cooldowns.heavy = 0;
+        if (nextStep.id === 'dodge') this.thor.dodgeCooldown = 0;
+        if (nextStep.id === 'jump') this.thor.cooldowns.jump = 0;
         if (nextStep.id === 'throw') this.thor.cooldowns.axe_throw = 0;
         if (nextStep.id === 'lightning') this.thor.cooldowns.lightning_strike = 0;
         if (nextStep.id === 'slam') this.thor.cooldowns.thunder_slam = 0;
+        if (nextStep.id === 'flight') {
+          this.thor.cooldowns.flight = 0;
+          this.thor.flightFuel = THOR_FLIGHT_MAX_FUEL;
+          this.thor.flightActive = false;
+        }
+        if (nextStep.id === 'awakening') {
+          this.thor.energy = Math.max(this.thor.energy, 60);
+          this.thor.cooldowns.awakening = 0;
+        }
+        if (nextStep.id === 'ultimate') {
+          this.thor.energy = 100;
+          this.thor.cooldowns.ultimate_thor = 0;
+        }
         this.emitHud();
       }
       // Keep tutorial fair and non-lethal
@@ -1328,11 +1361,15 @@ export class GameEngine {
       f.cooldowns[key] = Math.max(0, f.cooldowns[key] - dt);
     }
 
-    // Stamina regen for Thor
+    // Stamina regen for Thor (scales mildly with level-up effectiveness)
     if (f.id === 'thor') {
+      const up = getThorUpgradeStats(this.playerXp);
       if (f.staminaDelay > 0) f.staminaDelay -= dt;
       else if (f.state !== 'block' && f.state !== 'attack') {
-        f.stamina = Math.min(f.maxStamina, f.stamina + THOR_STAMINA_REGEN * (f.awakened ? 1.35 : 1) * dt);
+        f.stamina = Math.min(
+          f.maxStamina,
+          f.stamina + THOR_STAMINA_REGEN * up.staminaRegenMult * (f.awakened ? 1.35 : 1) * dt
+        );
       }
       if (f.awakened) {
         f.awakenTimer -= dt;
@@ -1345,11 +1382,22 @@ export class GameEngine {
         }
       }
       if (f.grounded) {
+        if (f.flightActive) {
+          f.flightActive = false;
+        }
         f.flightFuel = Math.min(THOR_FLIGHT_MAX_FUEL, f.flightFuel + dt * 1.45);
         f.coyoteTimer = COYOTE_TIME;
       } else {
         f.coyoteTimer = Math.max(0, f.coyoteTimer - dt);
       }
+    } else {
+      // Doom stamina & energy obey realistic pacing
+      if (f.staminaDelay > 0) f.staminaDelay -= dt;
+      else if (f.state !== 'block' && f.state !== 'attack') {
+        f.stamina = Math.min(f.maxStamina, f.stamina + DOOM_STAMINA_REGEN * dt);
+      }
+      const energyRate = this.bossPhase === 3 ? 6.5 : this.bossPhase === 2 ? 4.8 : 3.6;
+      f.energy = Math.min(100, f.energy + energyRate * dt);
     }
 
     // Doom force field durability decay
@@ -1362,6 +1410,10 @@ export class GameEngine {
         this.vfx.spawnBurst(f.x, f.y + 1.2, 0, 0x34d399, 14, 7.5, 0.9, -14);
       }
     }
+  }
+
+  private thorEffectiveCd(baseCooldown: number): number {
+    return getEffectiveCooldown(baseCooldown, getThorPowerLevel(this.playerXp));
   }
 
   private consumeBufferedAction(predicate: (a: ActionButton) => boolean): ActionButton | null {
@@ -1391,10 +1443,10 @@ export class GameEngine {
       t.facing = this.doom.x >= t.x ? 1 : -1;
     }
 
-    // Block / Timed Parry handling
+    // Block / Timed Parry handling (stamina-based, NO fixed cooldown)
     const blockPressed = this.consumeBufferedAction((a) => a === 'block');
     if (blockPressed) {
-      if (this.canAct(t) && t.grounded && t.stamina >= 6) {
+      if (this.canAct(t) && t.grounded && t.stamina >= THOR_GUARD_MIN_STAMINA) {
         t.state = 'block';
         t.blockHeldTime = 0;
         t.parryWindowTimer = diffCfg.parryWindow;
@@ -1406,25 +1458,34 @@ export class GameEngine {
     if (t.state === 'block') {
       if (!this.input.blockHeld || t.stamina <= 0) {
         t.state = 'idle';
+        t.staminaDelay = 0.28;
       } else {
         t.blockHeldTime += dt;
+        t.stamina = Math.max(0, t.stamina - THOR_GUARD_STAMINA_DRAIN * dt);
         t.vx *= 0.72;
+        if (t.stamina <= 0) {
+          t.state = 'idle';
+          t.staminaDelay = 0.65;
+        }
         return;
       }
     }
 
-    // Buffered dodge cancel out of neutral or late recovery
+    // Buffered dodge cancel ONLY out of neutral or safe late recovery (no startup/active/ultimate exploits)
     const canCancelDodge =
       this.canAct(t) ||
-      (t.state === 'attack' && t.movePhase === 'recovery' && t.moveTimer > 0.06);
-    if (canCancelDodge && t.dodgeCooldown <= 0 && t.stamina >= 14) {
+      (t.state === 'attack' &&
+        t.moveId !== 'ultimate_thor' &&
+        t.movePhase === 'recovery' &&
+        t.moveTimer >= 0.08);
+    if (canCancelDodge && t.dodgeCooldown <= 0 && t.stamina >= THOR_DODGE_STAMINA_COST) {
       const dodgeAct = this.consumeBufferedAction((a) => a === 'dodge');
       if (dodgeAct) {
         const dir = Math.abs(this.input.moveX) > 0.2 ? (this.input.moveX > 0 ? 1 : -1) : t.facing;
         t.state = 'dodge';
         t.moveId = null;
         t.dodgeTimer = THOR_DODGE_DURATION;
-        t.dodgeCooldown = THOR_DODGE_COOLDOWN;
+        t.dodgeCooldown = this.thorEffectiveCd(THOR_DODGE_COOLDOWN);
         t.invulnTimer = THOR_DODGE_IFRAMES;
         this.staminaAndVfxDodge(t, dir);
         if (this.phase === 'tutorial' && this.tutorial.record({ type: 'dodge' })) {
@@ -1434,13 +1495,13 @@ export class GameEngine {
       }
     }
 
-    // Allow attack chain canceling on light combos or into specials during late recovery
+    // Allow attack chain ONLY out of neutral or recovery (never cancel startup/active or ultimate!)
     const canChainAttack =
       this.canAct(t) ||
       (t.state === 'attack' &&
         t.movePhase === 'recovery' &&
         t.moveId !== 'ultimate_thor' &&
-        (t.moveId === 'light_1' || t.moveId === 'light_2' || t.moveTimer > 0.08));
+        t.moveTimer >= 0.08);
 
     if (canChainAttack) {
       const nextAct = this.consumeBufferedAction(
@@ -1454,81 +1515,113 @@ export class GameEngine {
           a === 'light'
       );
 
-      if (nextAct === 'ultimate' && t.energy >= 100 && t.grounded) {
-        this.startMove(t, 'ultimate_thor');
-        t.energy = 0;
-        this.stats.ultimateUses++;
-        this.ultCinemaOwner = 'thor';
-        this.ultCinemaTimer = 1.15;
-        this.showBanner('GOD OF THUNDER', 'blue', 1.4);
-        this.audio.playAwaken();
-        return;
-      }
-      if (nextAct === 'awakening' && t.energy >= THOR_AWAKEN_ENERGY_COST && (t.cooldowns.awakening ?? 0) <= 0 && !t.awakened) {
-        this.startMove(t, 'awakening');
-        t.energy -= THOR_AWAKEN_ENERGY_COST;
-        t.awakened = true;
-        t.awakenTimer = THOR_AWAKEN_DURATION;
-        t.cooldowns.awakening = THOR_AWAKEN_COOLDOWN;
-        this.showBanner('THUNDER AWAKENING', 'blue', 1.35);
-        this.audio.playAwaken();
-        return;
-      }
-      if (nextAct === 'throw' && this.axe.state === 'held' && (t.cooldowns.axe_throw ?? 0) <= 0 && t.stamina >= 16) {
-        this.startMove(t, 'axe_throw');
-        return;
-      }
-      if (nextAct === 'lightning' && (t.cooldowns.lightning_strike ?? 0) <= 0 && t.stamina >= 20) {
-        this.startMove(t, 'lightning_strike');
-        return;
-      }
-      if (nextAct === 'slam' && (t.cooldowns.thunder_slam ?? 0) <= 0 && t.stamina >= 24) {
-        if (this.axe.state !== 'held') {
-          this.showBanner('STORMBREAKER AWAY', 'amber', 0.8);
-        } else {
-          this.startMove(t, 'thunder_slam');
+      // Cooldowns begin ONLY inside startMove after ALL validation checks pass.
+      if (nextAct === 'ultimate') {
+        if (
+          t.energy >= 100 &&
+          t.grounded &&
+          (t.cooldowns.ultimate_thor ?? 0) <= 0
+        ) {
+          this.startMove(t, 'ultimate_thor');
+          t.energy = 0;
+          this.stats.ultimateUses++;
+          this.ultCinemaOwner = 'thor';
+          this.ultCinemaTimer = 1.15;
+          this.showBanner('GOD OF THUNDER', 'blue', 1.4);
+          this.audio.playAwaken();
           return;
         }
-      }
-      if (nextAct === 'heavy') {
-        if (!t.grounded) {
-          if (this.axe.state === 'held') {
-            this.startMove(t, 'air_slam');
+      } else if (nextAct === 'awakening') {
+        if (
+          t.energy >= THOR_AWAKEN_ENERGY_COST &&
+          (t.cooldowns.awakening ?? 0) <= 0 &&
+          !t.awakened
+        ) {
+          this.startMove(t, 'awakening');
+          t.energy -= THOR_AWAKEN_ENERGY_COST;
+          t.awakened = true;
+          t.awakenTimer = THOR_AWAKEN_DURATION;
+          this.showBanner('THUNDER AWAKENING', 'blue', 1.35);
+          this.audio.playAwaken();
+          return;
+        }
+      } else if (nextAct === 'throw') {
+        if (
+          this.axe.state === 'held' &&
+          (t.cooldowns.axe_throw ?? 0) <= 0 &&
+          t.stamina >= THOR_MOVES.axe_throw.staminaCost
+        ) {
+          this.startMove(t, 'axe_throw');
+          return;
+        }
+      } else if (nextAct === 'lightning') {
+        if (
+          (t.cooldowns.lightning_strike ?? 0) <= 0 &&
+          t.stamina >= THOR_MOVES.lightning_strike.staminaCost
+        ) {
+          this.startMove(t, 'lightning_strike');
+          return;
+        }
+      } else if (nextAct === 'slam') {
+        if ((t.cooldowns.thunder_slam ?? 0) <= 0 && t.stamina >= THOR_MOVES.thunder_slam.staminaCost) {
+          if (this.axe.state !== 'held') {
+            this.showBanner('STORMBREAKER AWAY', 'amber', 0.8);
           } else {
-            this.startMove(t, 'air_light');
+            this.startMove(t, 'thunder_slam');
+            return;
           }
-          return;
         }
-        if (this.input.moveY > 0.45) {
-          this.startMove(t, 'uppercut');
-          return;
+      } else if (nextAct === 'heavy') {
+        if ((t.cooldowns.heavy ?? 0) <= 0) {
+          if (!t.grounded) {
+            const airMove: ThorMoveId = this.axe.state === 'held' ? 'air_slam' : 'air_light';
+            if (airMove === 'air_slam' && t.stamina >= THOR_MOVES.air_slam.staminaCost) {
+              this.startMove(t, 'air_slam');
+              return;
+            }
+            if (airMove === 'air_light' && t.stamina >= THOR_MOVES.air_light.staminaCost && (t.cooldowns.light ?? 0) <= 0) {
+              this.startMove(t, 'air_light');
+              return;
+            }
+          } else if (this.input.moveY > 0.45 && t.stamina >= THOR_MOVES.uppercut.staminaCost) {
+            this.startMove(t, 'uppercut');
+            return;
+          } else if (this.axe.state !== 'held') {
+            // Axe is thrown: crisp unarmed fallback only if stamina suffices
+            if (t.stamina >= THOR_MOVES.light_2.staminaCost && (t.cooldowns.light ?? 0) <= 0) {
+              this.startMove(t, 'light_2');
+              this.showBanner('NO AXE · UNARMED', 'amber', 0.65);
+              return;
+            }
+          } else if (t.stamina >= THOR_MOVES.heavy_slash.staminaCost) {
+            this.startMove(t, 'heavy_slash');
+            return;
+          }
         }
-        if (this.axe.state !== 'held') {
-          // Axe is thrown: fallback to crisp unarmed uppercut/punch instead of axe cleave
-          this.startMove(t, 'light_2');
-          this.showBanner('NO AXE · UNARMED', 'amber', 0.65);
-          return;
+      } else if (nextAct === 'light') {
+        if ((t.cooldowns.light ?? 0) <= 0) {
+          if (!t.grounded) {
+            if (t.stamina >= THOR_MOVES.air_light.staminaCost) {
+              this.startMove(t, 'air_light');
+              return;
+            }
+          } else {
+            const moveId: ThorMoveId =
+              t.comboStep === 1 && t.comboWindow > 0
+                ? 'light_2'
+                : t.comboStep === 2 && t.comboWindow > 0
+                ? 'light_3'
+                : 'light_1';
+            if (t.stamina >= THOR_MOVES[moveId].staminaCost) {
+              this.startMove(t, moveId);
+              return;
+            }
+          }
         }
-        this.startMove(t, 'heavy_slash');
-        return;
-      }
-      if (nextAct === 'light') {
-        if (!t.grounded) {
-          this.startMove(t, 'air_light');
-          return;
-        }
-        const moveId: ThorMoveId =
-          t.comboStep === 1 && t.comboWindow > 0
-            ? 'light_2'
-            : t.comboStep === 2 && t.comboWindow > 0
-            ? 'light_3'
-            : 'light_1';
-        this.startMove(t, moveId);
-        return;
       }
     }
 
-    // Movement, jump & controlled short flight
+    // Movement, jump (1s base cooldown) & controlled short flight (12s base cooldown per activation)
     if (this.canAct(t)) {
       const speed = THOR_WALK_SPEED * (t.awakened ? THOR_AWAKEN_SPEED_MULT : 1);
       if (Math.abs(this.input.moveX) > 0.12) {
@@ -1545,10 +1638,11 @@ export class GameEngine {
       const jumpPressed = isAbilityUnlocked('jump', unlockLvl)
         ? this.consumeBufferedAction((a) => a === 'jump')
         : null;
-      if (jumpPressed && t.coyoteTimer > 0) {
+      if (jumpPressed && t.coyoteTimer > 0 && (t.cooldowns.jump ?? 0) <= 0) {
         t.vy = THOR_JUMP_VEL * (t.awakened ? 1.08 : 1);
         t.grounded = false;
         t.coyoteTimer = 0;
+        t.cooldowns.jump = this.thorEffectiveCd(THOR_JUMP_COOLDOWN);
         t.state = 'jump';
         this.audio.playWhoosh(0.85);
         this.vfx.spawnBurst(t.x, 0.1, 0, 0x94a3b8, 5, 3.2, 0.45, -10);
@@ -1557,8 +1651,13 @@ export class GameEngine {
         !t.grounded &&
         this.input.jumpHeld &&
         t.flightFuel > 0 &&
-        t.y < 5.6
+        t.y < 5.6 &&
+        (t.flightActive || (t.cooldowns.flight ?? 0) <= 0)
       ) {
+        if (!t.flightActive) {
+          t.flightActive = true;
+          t.cooldowns.flight = this.thorEffectiveCd(THOR_FLIGHT_COOLDOWN);
+        }
         t.vy = Math.min(8.2, t.vy + THOR_FLIGHT_ACCEL * dt);
         t.flightFuel = Math.max(0, t.flightFuel - dt);
         t.state = 'fly';
@@ -1568,6 +1667,9 @@ export class GameEngine {
         if (Math.random() < 0.25) {
           this.vfx.spawnBurst(t.x, t.y + 0.15, 0, 0x7ec8f2, 1, 2.5, 0.35, -6);
         }
+        if (t.flightFuel <= 0) {
+          t.flightActive = false;
+        }
       } else if (!t.grounded && t.state === 'fly') {
         t.state = 'jump';
       }
@@ -1576,7 +1678,7 @@ export class GameEngine {
 
   private staminaAndVfxDodge(t: FighterEntity, dir: 1 | -1): void {
     t.vx = dir * THOR_DODGE_SPEED * (t.awakened ? 1.15 : 1);
-    t.stamina = Math.max(0, t.stamina - 14);
+    t.stamina = Math.max(0, t.stamina - THOR_DODGE_STAMINA_COST);
     t.staminaDelay = 0.45;
     this.audio.playWhoosh(1.25, false, t.x);
     this.vfx.spawnBurst(t.x, t.y + 0.5, 0, 0x7dd3fc, 6, 4.5, 0.55, -8);
@@ -1636,15 +1738,17 @@ export class GameEngine {
       d.state === 'wakeup' ||
       d.state === 'phase_transition' ||
       d.state === 'attack' ||
-      d.state === 'dodge'
+      d.state === 'dodge' ||
+      d.state === 'absorb'
     ) {
       return;
     }
 
     if (d.state === 'block') {
       d.stateTimer -= dt;
+      d.stamina = Math.max(0, d.stamina - 12 * dt);
       d.vx *= 0.72;
-      if (d.stateTimer <= 0) d.state = 'idle';
+      if (d.stateTimer <= 0 || d.stamina <= 0) d.state = 'idle';
       return;
     }
 
@@ -1658,6 +1762,9 @@ export class GameEngine {
       doomX: d.x,
       doomY: d.y,
       doomHpRatio: d.hp / d.maxHp,
+      doomStamina: d.stamina,
+      doomEnergy: d.energy,
+      doomDodgeCooldown: d.dodgeCooldown,
       doomState: d.state,
       doomShieldActive: d.shieldActive,
       doomAbsorbActive: d.absorbActive,
@@ -1672,17 +1779,19 @@ export class GameEngine {
       thorAwakened: this.thor.awakened,
     });
 
-    if (decision.wantsDodge && d.dodgeCooldown <= 0) {
+    if (decision.wantsDodge && d.dodgeCooldown <= 0 && d.stamina >= DOOM_DODGE_STAMINA_COST) {
       d.state = 'dodge';
       d.dodgeTimer = 0.28;
-      d.dodgeCooldown = 1.65;
+      d.dodgeCooldown = DOOM_DODGE_COOLDOWN * DIFFICULTY_CONFIGS[this.settings.difficulty].doomCooldownScale;
+      d.stamina = Math.max(0, d.stamina - DOOM_DODGE_STAMINA_COST);
+      d.staminaDelay = 0.45;
       d.invulnTimer = 0.18;
       d.vx = -d.facing * 11.5;
       this.audio.playWhoosh(0.9);
       return;
     }
 
-    if (decision.wantsBlock) {
+    if (decision.wantsBlock && d.stamina >= 8) {
       d.state = 'block';
       d.stateTimer = 0.55;
       d.vx = 0;
@@ -1690,8 +1799,15 @@ export class GameEngine {
     }
 
     if (decision.triggerMove) {
-      this.startMove(d, decision.triggerMove);
-      return;
+      const mDef = DOOM_MOVES[decision.triggerMove];
+      if (
+        (d.cooldowns[decision.triggerMove] ?? 0) <= 0 &&
+        d.stamina >= mDef.staminaCost &&
+        d.energy >= mDef.energyCost
+      ) {
+        this.startMove(d, decision.triggerMove);
+        return;
+      }
     }
 
     const speed = DOOM_WALK_SPEED * (this.bossPhase === 3 ? 1.24 : this.bossPhase === 2 ? 1.12 : 1.0);
@@ -1721,16 +1837,29 @@ export class GameEngine {
       f.staminaDelay = 0.42;
       if (id === 'light_1') {
         f.comboStep = 1;
-        f.comboWindow = 0.55;
+        f.comboWindow = 0.85;
       } else if (id === 'light_2') {
         f.comboStep = 2;
-        f.comboWindow = 0.55;
+        f.comboWindow = 0.85;
       } else {
         f.comboStep = 0;
         f.comboWindow = 0;
       }
-      if (def.cooldown > 0 && id !== 'awakening') {
-        f.cooldowns[id] = def.cooldown;
+      // Unified skill cooldowns begin strictly on successful activation, scaled by level-up CDR (<=30%)
+      if (id === 'light_1' || id === 'light_2' || id === 'light_3' || id === 'air_light') {
+        f.cooldowns.light = this.thorEffectiveCd(THOR_LIGHT_COOLDOWN);
+      } else if (id === 'heavy_slash' || id === 'uppercut' || id === 'air_slam') {
+        f.cooldowns.heavy = this.thorEffectiveCd(THOR_HEAVY_COOLDOWN);
+      } else if (id === 'axe_throw') {
+        f.cooldowns.axe_throw = this.thorEffectiveCd(THOR_THROW_COOLDOWN);
+      } else if (id === 'lightning_strike') {
+        f.cooldowns.lightning_strike = this.thorEffectiveCd(THOR_LIGHTNING_COOLDOWN);
+      } else if (id === 'thunder_slam') {
+        f.cooldowns.thunder_slam = this.thorEffectiveCd(THOR_SLAM_COOLDOWN);
+      } else if (id === 'awakening') {
+        f.cooldowns.awakening = this.thorEffectiveCd(THOR_AWAKEN_COOLDOWN);
+      } else if (id === 'ultimate_thor') {
+        f.cooldowns.ultimate_thor = this.thorEffectiveCd(THOR_ULTIMATE_COOLDOWN);
       }
       this.ai.recordPlayerMove(id as ThorMoveId);
       if (def.invulnDuringStartup) f.invulnTimer = Math.max(f.invulnTimer, def.startup + 0.15);
@@ -1783,7 +1912,10 @@ export class GameEngine {
         if (recorded) this.audio.playTutorialConfirm();
       }
     } else {
-      // Doom move setup
+      // Doom move setup — strictly deduct stamina, energy, and start scaled cooldown on activation
+      f.stamina = Math.max(0, f.stamina - def.staminaCost);
+      f.staminaDelay = 0.45;
+      f.energy = Math.max(0, Math.min(100, f.energy - def.energyCost + def.energyGain));
       if (def.cooldown > 0) {
         f.cooldowns[id] = def.cooldown * diffCfg.doomCooldownScale;
       }
@@ -2698,13 +2830,16 @@ export class GameEngine {
     const mainInfo = this.audio.music.getMainSoundtrackInfo();
     const lvlDef = getCampaignLevel(this.campaignLevel);
 
+    const powerLevel = getThorPowerLevel(this.playerXp);
+    const cdrPercent = Math.round(getThorCooldownReduction(powerLevel) * 100);
+
     this.onHudUpdate({
       phase: this.phase,
       arena: this.arena.id,
       campaignLevel: this.campaignLevel,
       campaignLevelTitle: lvlDef.title,
       doomTierName: this.doomTier.name,
-      playerPowerLevel: getThorPowerLevel(this.playerXp),
+      playerPowerLevel: powerLevel,
       unlockedAbilities: getUnlockedAbilities(this.effectiveUnlockLevel()),
       newlyUnlockedAbility: this.newlyUnlockedAbility,
       bossPhase: this.bossPhase,
@@ -2716,6 +2851,7 @@ export class GameEngine {
       thorAwakened: this.thor.awakened,
       thorAwakenTimer: this.thor.awakenTimer,
       thorFlightFuel: this.thor.flightFuel / THOR_FLIGHT_MAX_FUEL,
+      flightActive: this.thor.flightActive,
       axeAvailable: this.axe.state === 'held',
       axeState: this.axe.state,
       thorCombo: this.thor.comboCount,
@@ -2728,19 +2864,31 @@ export class GameEngine {
       doomAbsorbActive: this.doom.absorbActive,
       doomChargingUltimate: doomUltCharging,
       doomUltimateProgress: doomUltProg,
+      doomEnergy: Math.round(this.doom.energy),
       doomState: this.doom.state,
       matchTime: this.matchTime,
       cooldowns: {
-        throw: this.thor.cooldowns.axe_throw ?? 0,
-        throwMax: THOR_MOVES.axe_throw.cooldown,
-        lightning: this.thor.cooldowns.lightning_strike ?? 0,
-        lightningMax: THOR_MOVES.lightning_strike.cooldown,
-        slam: this.thor.cooldowns.thunder_slam ?? 0,
-        slamMax: THOR_MOVES.thunder_slam.cooldown,
+        light: this.thor.cooldowns.light ?? 0,
+        lightMax: getEffectiveCooldown(THOR_LIGHT_COOLDOWN, powerLevel),
+        heavy: this.thor.cooldowns.heavy ?? 0,
+        heavyMax: getEffectiveCooldown(THOR_HEAVY_COOLDOWN, powerLevel),
         dodge: this.thor.dodgeCooldown,
-        dodgeMax: THOR_DODGE_COOLDOWN,
+        dodgeMax: getEffectiveCooldown(THOR_DODGE_COOLDOWN, powerLevel),
+        jump: this.thor.cooldowns.jump ?? 0,
+        jumpMax: getEffectiveCooldown(THOR_JUMP_COOLDOWN, powerLevel),
+        throw: this.thor.cooldowns.axe_throw ?? 0,
+        throwMax: getEffectiveCooldown(THOR_THROW_COOLDOWN, powerLevel),
+        lightning: this.thor.cooldowns.lightning_strike ?? 0,
+        lightningMax: getEffectiveCooldown(THOR_LIGHTNING_COOLDOWN, powerLevel),
+        slam: this.thor.cooldowns.thunder_slam ?? 0,
+        slamMax: getEffectiveCooldown(THOR_SLAM_COOLDOWN, powerLevel),
+        flight: this.thor.cooldowns.flight ?? 0,
+        flightMax: getEffectiveCooldown(THOR_FLIGHT_COOLDOWN, powerLevel),
         awakening: this.thor.cooldowns.awakening ?? 0,
-        awakeningMax: THOR_AWAKEN_COOLDOWN,
+        awakeningMax: getEffectiveCooldown(THOR_AWAKEN_COOLDOWN, powerLevel),
+        ultimate: this.thor.cooldowns.ultimate_thor ?? 0,
+        ultimateMax: getEffectiveCooldown(THOR_ULTIMATE_COOLDOWN, powerLevel),
+        cdrPercent,
       },
       stats: { ...this.stats },
       banner: this.banner ? { ...this.banner } : null,

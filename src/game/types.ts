@@ -258,16 +258,27 @@ export interface InputSnapshot {
 }
 
 export interface CooldownView {
+  light: number;
+  lightMax: number;
+  heavy: number;
+  heavyMax: number;
+  dodge: number;
+  dodgeMax: number;
+  jump: number;
+  jumpMax: number;
   throw: number;
   throwMax: number;
   lightning: number;
   lightningMax: number;
   slam: number;
   slamMax: number;
-  dodge: number;
-  dodgeMax: number;
+  flight: number;
+  flightMax: number;
   awakening: number;
   awakeningMax: number;
+  ultimate: number;
+  ultimateMax: number;
+  cdrPercent: number;
 }
 
 export interface BannerEvent {
@@ -300,6 +311,7 @@ export interface TutorialSnapshot {
   justCompleted: boolean;
   completedAll: boolean;
   abilityFocus: UnlockableAbility | null;
+  cooldownHint?: string | null;
 }
 
 export interface HudSnapshot {
@@ -332,9 +344,11 @@ export interface HudSnapshot {
   doomAbsorbActive: boolean;
   doomChargingUltimate: boolean;
   doomUltimateProgress: number;
+  doomEnergy: number;
   doomState: CombatState;
   matchTime: number;
   cooldowns: CooldownView;
+  flightActive: boolean;
   stats: MatchStats;
   banner: BannerEvent | null;
   damagePopups: DamagePopup[];

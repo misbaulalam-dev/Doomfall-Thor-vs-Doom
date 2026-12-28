@@ -4,6 +4,7 @@ export interface TutorialStepDef {
   id: string;
   title: string;
   instruction: string;
+  cooldownHint?: string;
   goal: number;
   highlight: TutorialHighlight;
   abilityFocus: UnlockableAbility;
@@ -15,6 +16,7 @@ export const LEVEL1_TUTORIAL_STEPS: TutorialStepDef[] = [
     id: 'move',
     title: 'Footwork',
     instruction: 'Move left or right to close the distance with Doctor Doom.',
+    cooldownHint: 'No cooldown · Always ready',
     goal: 2.0,
     highlight: 'joystick',
     abilityFocus: 'move',
@@ -23,7 +25,8 @@ export const LEVEL1_TUTORIAL_STEPS: TutorialStepDef[] = [
   {
     id: 'light',
     title: 'Basic Strike',
-    instruction: 'Press Strike (J / Attack) to land three rapid blows.',
+    instruction: 'Press Strike (J / Attack) three times on rhythm. Watch its brief cooldown ring.',
+    cooldownHint: '0.4s CD · Builds energy',
     goal: 3,
     highlight: 'light',
     abilityFocus: 'light',
@@ -32,7 +35,8 @@ export const LEVEL1_TUTORIAL_STEPS: TutorialStepDef[] = [
   {
     id: 'block',
     title: 'Guard',
-    instruction: 'Hold Guard (L / Guard) as Doom attacks to absorb the impact.',
+    instruction: 'Hold Guard (L / Guard) to absorb Doom’s strike. Guard uses stamina instead of a cooldown.',
+    cooldownHint: 'Uses stamina · No cooldown',
     goal: 1,
     highlight: 'block',
     abilityFocus: 'block',
@@ -44,7 +48,8 @@ export const ABILITY_TUTORIAL_MAP: Partial<Record<UnlockableAbility, TutorialSte
   heavy: {
     id: 'heavy',
     title: 'Heavy Stormbreaker',
-    instruction: 'Use Heavy (K) to deliver a shattering axe cleave.',
+    instruction: 'Use Heavy (K) to shatter Doom’s guard. Wait for the 1.5s ring before striking again.',
+    cooldownHint: '1.5s CD · Stamina 20',
     goal: 2,
     highlight: 'heavy',
     abilityFocus: 'heavy',
@@ -53,7 +58,8 @@ export const ABILITY_TUTORIAL_MAP: Partial<Record<UnlockableAbility, TutorialSte
   dodge: {
     id: 'dodge',
     title: 'Evade Roll',
-    instruction: 'Press Dodge (Shift) to dash cleanly past danger.',
+    instruction: 'Time Dodge (Shift) through danger. Its 2s cooldown only starts after a successful evade.',
+    cooldownHint: '2.0s CD · Stamina 14',
     goal: 2,
     highlight: 'dodge',
     abilityFocus: 'dodge',
@@ -62,7 +68,8 @@ export const ABILITY_TUTORIAL_MAP: Partial<Record<UnlockableAbility, TutorialSte
   jump: {
     id: 'jump',
     title: 'Aerial Assault',
-    instruction: 'Jump (Space) and press Strike in mid-air.',
+    instruction: 'Jump (Space) and press Strike in mid-air. Jump resets after a 1s cooldown.',
+    cooldownHint: '1.0s CD · Airborne strike',
     goal: 1,
     highlight: 'jump',
     abilityFocus: 'jump',
@@ -71,7 +78,8 @@ export const ABILITY_TUTORIAL_MAP: Partial<Record<UnlockableAbility, TutorialSte
   throw: {
     id: 'throw',
     title: 'Stormbreaker Throw',
-    instruction: 'Hurl Stormbreaker (U) through Doom and let it return.',
+    instruction: 'Hurl Stormbreaker (U) through Doom and recall it. Manage its 6s cooldown wisely.',
+    cooldownHint: '6.0s CD · Requires axe',
     goal: 1,
     highlight: 'throw',
     abilityFocus: 'throw',
@@ -80,7 +88,8 @@ export const ABILITY_TUTORIAL_MAP: Partial<Record<UnlockableAbility, TutorialSte
   lightning: {
     id: 'lightning',
     title: 'Lightning Strike',
-    instruction: 'Call down a sky bolt (O) onto Doom’s position.',
+    instruction: 'Call a sky bolt (O) onto Doom’s position. High damage with a 10s cooldown.',
+    cooldownHint: '10s CD · Unblockable',
     goal: 1,
     highlight: 'lightning',
     abilityFocus: 'lightning',
@@ -89,7 +98,8 @@ export const ABILITY_TUTORIAL_MAP: Partial<Record<UnlockableAbility, TutorialSte
   slam: {
     id: 'slam',
     title: 'Thunder Slam',
-    instruction: 'Vault forward with Thunder Slam (P) to shatter the ground.',
+    instruction: 'Vault forward with Thunder Slam (P). Requires Stormbreaker and has a 15s cooldown.',
+    cooldownHint: '15s CD · Stamina 28',
     goal: 1,
     highlight: 'slam',
     abilityFocus: 'slam',
@@ -98,7 +108,8 @@ export const ABILITY_TUTORIAL_MAP: Partial<Record<UnlockableAbility, TutorialSte
   flight: {
     id: 'flight',
     title: 'Controlled Flight',
-    instruction: 'Hold Jump (Space) while airborne to hover and maneuver.',
+    instruction: 'Hold Jump (Space) in mid-air to hover above sorcery. Flight enters a 12s cooldown once used.',
+    cooldownHint: '12s CD · Hold Jump airborne',
     goal: 1,
     highlight: 'jump',
     abilityFocus: 'flight',
@@ -107,7 +118,8 @@ export const ABILITY_TUTORIAL_MAP: Partial<Record<UnlockableAbility, TutorialSte
   awakening: {
     id: 'awakening',
     title: 'Thunder Awakening',
-    instruction: 'Activate Awakening (Y) at 55% Thunder energy.',
+    instruction: 'Activate Awakening (Y) at 55% energy for amplified speed and damage (35s cooldown).',
+    cooldownHint: '35s CD · 55 Energy',
     goal: 1,
     highlight: 'awakening',
     abilityFocus: 'awakening',
@@ -116,7 +128,8 @@ export const ABILITY_TUTORIAL_MAP: Partial<Record<UnlockableAbility, TutorialSte
   ultimate: {
     id: 'ultimate',
     title: 'God of Thunder',
-    instruction: 'Unleash your Ultimate (R / Enter) at full energy.',
+    instruction: 'Unleash your Ultimate (R / Enter) at full 100% energy. Recharges after a 60s cooldown.',
+    cooldownHint: '60s CD · 100 Energy',
     goal: 1,
     highlight: 'ultimate',
     abilityFocus: 'ultimate',
@@ -296,6 +309,7 @@ export class TutorialController {
       justCompleted: this.confirmTimer > 0,
       completedAll: this.completedAll,
       abilityFocus: step.abilityFocus,
+      cooldownHint: step.cooldownHint ?? null,
     };
   }
 }

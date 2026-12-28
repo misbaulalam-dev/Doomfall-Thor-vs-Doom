@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUp,
   Axe,
+  Feather,
   Flame,
   Hammer,
   MoveRight,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { ActionButton, ControlOffset, HudSnapshot, InputSnapshot, UnlockableAbility } from '../game/types';
 import { triggerNativeHaptic } from '../native/android';
+import { formatCooldownLabel } from './AbilityDock';
 
 interface MobileControlsProps {
   hud: HudSnapshot;
@@ -37,10 +39,17 @@ interface ActionSpec {
   dx: number;
   dy: number;
   accent?: 'ivory' | 'gold' | 'thor';
-  cooldown?: number;
-  cooldownMax?: number;
+  cooldown: number;
+  cooldownMax: number;
+  staminaCost?: number;
+  energyCost?: number;
+  usesStaminaBar?: boolean;
+  staminaRatio?: number;
   disabled?: boolean;
   ready?: boolean;
+  subCooldown?: number;
+  subCooldownMax?: number;
+  subIcon?: React.ReactNode;
   icon: React.ReactNode;
 }
 
@@ -53,6 +62,8 @@ function PadButton({
   spec,
   highlighted,
   newlyUnlocked,
+  justReady,
+  flashKey,
   haptics,
   editMode,
   offset,
@@ -66,6 +77,8 @@ function PadButton({
   spec: ActionSpec;
   highlighted: boolean;
   newlyUnlocked: boolean;
+  justReady: boolean;
+  flashKey: number;
   haptics: boolean;
   editMode: boolean;
   offset: ControlOffset;
@@ -80,19 +93,32 @@ function PadButton({
   const pointerIdRef = useRef<number | null>(null);
   const dragStartRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
 
-  const sizePx = spec.size === 'lg' ? 74 : spec.size === 'md' ? 56 : 46;
+  const sizePx = spec.size === 'lg' ? 74 : spec.size === 'md' ? 56 : 48;
   const r = sizePx / 2 - 4;
   const circ = 2 * Math.PI * r;
+  const onCd = spec.cooldown > 0.01;
   const cdRatio =
-    spec.cooldown && spec.cooldownMax && spec.cooldownMax > 0
+    onCd && spec.cooldownMax > 0
       ? Math.max(0, Math.min(1, spec.cooldown / spec.cooldownMax))
       : 0;
+  const stamRatio = Math.max(0, Math.min(1, spec.staminaRatio ?? 1));
+  const unavailable = onCd || Boolean(spec.disabled);
+
+  const ringColor = spec.usesStaminaBar
+    ? stamRatio < 0.16
+      ? '#d97757'
+      : '#c8a45e'
+    : spec.accent === 'gold'
+    ? '#c8a45e'
+    : spec.accent === 'thor'
+    ? '#7fb3d5'
+    : '#ebe6dc';
 
   const accentBorder =
-    spec.accent === 'gold' && spec.ready
-      ? 'border-[#c8a45e] shadow-[0_0_16px_rgba(200,164,94,0.45)]'
-      : spec.accent === 'thor' && spec.ready
-      ? 'border-[#7fb3d5]/85 shadow-[0_0_14px_rgba(127,179,213,0.38)]'
+    spec.accent === 'gold' && spec.ready && !unavailable
+      ? 'border-[#c8a45e] shadow-[0_0_16px_rgba(200,164,94,0.48)]'
+      : spec.accent === 'thor' && spec.ready && !unavailable
+      ? 'border-[#7fb3d5]/85 shadow-[0_0_14px_rgba(127,179,213,0.4)]'
       : '';
 
   return (
@@ -105,10 +131,11 @@ function PadButton({
       className="absolute"
     >
       <button
+        key={spec.id}
         type="button"
         data-active={active}
         aria-label={spec.aria}
-        disabled={!editMode && spec.disabled && cdRatio <= 0}
+        disabled={!editMode && unavailable && !spec.usesStaminaBar}
         onPointerDown={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -119,6 +146,7 @@ function PadButton({
             dragStartRef.current = { x: e.clientX, y: e.clientY, ox: offset.dx, oy: offset.dy };
             return;
           }
+          if (unavailable && !spec.usesStaminaBar) return;
           setActive(true);
           triggerHaptic(haptics, spec.size === 'lg' ? 14 : 9);
           onPress();
@@ -150,12 +178,20 @@ function PadButton({
         }}
         style={{ width: sizePx, height: sizePx }}
         className={`combat-pad relative flex items-center justify-center rounded-full touch-none select-none ${accentBorder} ${
-          spec.disabled && !editMode ? 'opacity-45' : ''
-        } ${highlighted ? 'tutorial-highlight z-20' : ''} ${newlyUnlocked ? 'unlock-pop' : ''} ${
+          highlighted ? 'tutorial-highlight z-20' : ''
+        } ${newlyUnlocked ? 'unlock-pop' : ''} ${
           editMode ? 'cursor-move border-dashed border-[#c8a45e]/80' : ''
         }`}
       >
-        {cdRatio > 0 && (
+        {justReady && (
+          <span
+            key={flashKey}
+            aria-hidden="true"
+            className="ability-ready-flash pointer-events-none absolute inset-0 rounded-full"
+          />
+        )}
+        {/* Circular progress ring: stamina arc for Guard, sweeping cooldown arc for timed skills */}
+        {spec.usesStaminaBar ? (
           <svg
             className="pointer-events-none absolute inset-0 h-full w-full -rotate-90"
             viewBox={`0 0 ${sizePx} ${sizePx}`}
@@ -165,22 +201,92 @@ function PadButton({
               cy={sizePx / 2}
               r={r}
               fill="none"
-              stroke="#c8a45e"
+              stroke="rgba(235,230,220,0.1)"
+              strokeWidth="2.5"
+            />
+            <circle
+              cx={sizePx / 2}
+              cy={sizePx / 2}
+              r={r}
+              fill="none"
+              stroke={ringColor}
               strokeWidth="2.5"
               strokeDasharray={circ}
-              strokeDashoffset={circ * (1 - cdRatio)}
+              strokeDashoffset={circ * (1 - stamRatio)}
             />
           </svg>
+        ) : (
+          cdRatio > 0 && (
+            <svg
+              className="pointer-events-none absolute inset-0 h-full w-full -rotate-90"
+              viewBox={`0 0 ${sizePx} ${sizePx}`}
+            >
+              <circle
+                cx={sizePx / 2}
+                cy={sizePx / 2}
+                r={r}
+                fill="none"
+                stroke="rgba(235,230,220,0.12)"
+                strokeWidth="3"
+              />
+              <circle
+                cx={sizePx / 2}
+                cy={sizePx / 2}
+                r={r}
+                fill="none"
+                stroke={ringColor}
+                strokeWidth="3"
+                strokeDasharray={circ}
+                strokeDashoffset={circ * (1 - cdRatio)}
+              />
+            </svg>
+          )
         )}
-        <span className="pointer-events-none flex items-center justify-center">
-          {cdRatio > 0 ? (
-            <span className="font-num text-[11px] font-semibold text-[#ebe6dc]">
-              {spec.cooldown?.toFixed(1)}
-            </span>
-          ) : (
-            spec.icon
-          )}
+
+        {/* Darkened icon while on cooldown or unavailable */}
+        <span
+          className={`pointer-events-none flex items-center justify-center transition-opacity duration-150 ${
+            onCd ? 'opacity-28' : unavailable ? 'opacity-42' : 'opacity-100'
+          }`}
+        >
+          {spec.icon}
         </span>
+
+        {/* Remaining cooldown seconds overlay */}
+        {onCd && (
+          <span className="font-num pointer-events-none absolute inset-0 flex items-center justify-center rounded-full bg-black/48 text-[12px] font-bold text-[#ebe6dc]">
+            {formatCooldownLabel(spec.cooldown)}
+          </span>
+        )}
+
+        {/* Energy cost marker on Awakening / Ultimate */}
+        {spec.energyCost !== undefined && !onCd && (
+          <span
+            className={`font-num pointer-events-none absolute -bottom-1 -right-0.5 rounded-[2px] border px-1 text-[8px] font-bold leading-[11px] ${
+              spec.disabled
+                ? 'border-[#ebe6dc]/20 bg-[#101216] text-[#9e9b93]'
+                : 'border-[#c8a45e]/85 bg-[#1a160c] text-[#f2d694]'
+            }`}
+          >
+            {spec.energyCost}
+          </span>
+        )}
+
+        {/* Flight cooldown micro-badge on Jump button once Flight is unlocked */}
+        {spec.subCooldown !== undefined && spec.subCooldown > 0.01 && (
+          <span className="font-num pointer-events-none absolute -top-2 right-0 flex items-center gap-0.5 rounded-full border border-[#7fb3d5]/60 bg-[#101216]/95 px-1.5 py-[1px] text-[8px] font-semibold text-[#a8d4ef]">
+            {spec.subIcon}
+            {formatCooldownLabel(spec.subCooldown)}
+          </span>
+        )}
+
+        {/* Subtle stamina shortage indicator dot */}
+        {spec.energyCost === undefined && spec.staminaCost !== undefined && !onCd && spec.disabled && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-0.5 right-0 h-2.5 w-2.5 rounded-full border border-[#101216] bg-[#d97757]"
+          />
+        )}
       </button>
     </div>
   );
@@ -203,6 +309,8 @@ export function MobileControls({
   const zoneRef = useRef<HTMLDivElement>(null);
   const joyPointerId = useRef<number | null>(null);
   const originRef = useRef<{ x: number; y: number } | null>(null);
+  const prevCdRef = useRef<Record<string, number>>({});
+  const [readyFlash, setReadyFlash] = useState<Record<string, number>>({});
   const [joyActive, setJoyActive] = useState(false);
   const [basePos, setBasePos] = useState<{ x: number; y: number } | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
@@ -210,8 +318,10 @@ export function MobileControls({
 
   const unlocked = new Set(hud.unlockedAbilities);
   const hi = hud.tutorial?.highlight ?? null;
+  const stamRatio = hud.thorStamina / Math.max(1, hud.thorMaxStamina);
   const canAwaken = hud.thorEnergy >= 55 && hud.cooldowns.awakening <= 0 && !hud.thorAwakened;
-  const canUlt = hud.thorEnergy >= 100;
+  const canUlt = hud.thorEnergy >= 100 && hud.cooldowns.ultimate <= 0;
+  const flightUnlocked = unlocked.has('flight');
 
   // Dynamic monochrome control roster — ZERO greyed-out locked slots shown!
   const allActions: ActionSpec[] = [
@@ -223,15 +333,25 @@ export function MobileControls({
       dx: 0,
       dy: 0,
       accent: 'ivory',
+      cooldown: hud.cooldowns.light,
+      cooldownMax: hud.cooldowns.lightMax,
+      staminaCost: 7,
+      disabled: hud.thorStamina < 7,
+      ready: hud.cooldowns.light <= 0 && hud.thorStamina >= 7,
       icon: <Swords className="h-7 w-7 stroke-[1.75]" />,
     },
     {
       id: 'block',
       ability: 'block',
-      aria: 'Guard',
+      aria: 'Guard (uses stamina)',
       size: 'md',
       dx: -78,
       dy: -16,
+      cooldown: 0,
+      cooldownMax: 0,
+      usesStaminaBar: true,
+      staminaRatio: stamRatio,
+      disabled: hud.thorStamina < 6,
       icon: <Shield className="h-5 w-5 stroke-[1.75]" />,
     },
     {
@@ -241,6 +361,11 @@ export function MobileControls({
       size: 'md',
       dx: -42,
       dy: -76,
+      cooldown: hud.cooldowns.heavy,
+      cooldownMax: hud.cooldowns.heavyMax,
+      staminaCost: 20,
+      disabled: hud.thorStamina < 17,
+      ready: hud.cooldowns.heavy <= 0 && hud.thorStamina >= 17,
       icon: <Hammer className="h-5 w-5 stroke-[1.75]" />,
     },
     {
@@ -252,15 +377,24 @@ export function MobileControls({
       dy: -4,
       cooldown: hud.cooldowns.dodge,
       cooldownMax: hud.cooldowns.dodgeMax,
+      staminaCost: 14,
+      disabled: hud.thorStamina < 14,
+      ready: hud.cooldowns.dodge <= 0 && hud.thorStamina >= 14,
       icon: <MoveRight className="h-5 w-5 stroke-[1.75]" />,
     },
     {
       id: 'jump',
       ability: 'jump',
-      aria: 'Jump',
+      aria: flightUnlocked ? 'Jump / Hold to Fly' : 'Jump',
       size: 'md',
       dx: 24,
       dy: -78,
+      cooldown: hud.cooldowns.jump,
+      cooldownMax: hud.cooldowns.jumpMax,
+      ready: hud.cooldowns.jump <= 0,
+      subCooldown: flightUnlocked ? hud.cooldowns.flight : undefined,
+      subCooldownMax: flightUnlocked ? hud.cooldowns.flightMax : undefined,
+      subIcon: <Feather className="h-2.5 w-2.5" />,
       icon: <ArrowUp className="h-5 w-5 stroke-[1.75]" />,
     },
     {
@@ -271,8 +405,9 @@ export function MobileControls({
       dx: -108,
       dy: -74,
       accent: 'thor',
-      ready: hud.axeAvailable && hud.cooldowns.throw <= 0,
-      disabled: !hud.axeAvailable,
+      staminaCost: 16,
+      ready: hud.axeAvailable && hud.cooldowns.throw <= 0 && hud.thorStamina >= 16,
+      disabled: !hud.axeAvailable || hud.thorStamina < 16,
       cooldown: hud.cooldowns.throw,
       cooldownMax: hud.cooldowns.throwMax,
       icon: <Axe className="h-4.5 w-4.5 stroke-[1.8]" />,
@@ -285,7 +420,9 @@ export function MobileControls({
       dx: -84,
       dy: -130,
       accent: 'thor',
-      ready: hud.cooldowns.lightning <= 0,
+      staminaCost: 22,
+      ready: hud.cooldowns.lightning <= 0 && hud.thorStamina >= 22,
+      disabled: hud.thorStamina < 22,
       cooldown: hud.cooldowns.lightning,
       cooldownMax: hud.cooldowns.lightningMax,
       icon: <Zap className="h-4.5 w-4.5 stroke-[1.8]" />,
@@ -298,8 +435,9 @@ export function MobileControls({
       dx: -30,
       dy: -136,
       accent: 'thor',
-      ready: hud.axeAvailable && hud.cooldowns.slam <= 0,
-      disabled: !hud.axeAvailable,
+      staminaCost: 28,
+      ready: hud.axeAvailable && hud.cooldowns.slam <= 0 && hud.thorStamina >= 28,
+      disabled: !hud.axeAvailable || hud.thorStamina < 28,
       cooldown: hud.cooldowns.slam,
       cooldownMax: hud.cooldowns.slamMax,
       icon: <Flame className="h-4.5 w-4.5 stroke-[1.8]" />,
@@ -312,6 +450,7 @@ export function MobileControls({
       dx: -138,
       dy: -124,
       accent: 'gold',
+      energyCost: 55,
       ready: canAwaken,
       disabled: !canAwaken,
       cooldown: hud.cooldowns.awakening,
@@ -326,14 +465,35 @@ export function MobileControls({
       dx: 28,
       dy: -140,
       accent: 'gold',
+      energyCost: 100,
       ready: canUlt,
       disabled: !canUlt,
+      cooldown: hud.cooldowns.ultimate,
+      cooldownMax: hud.cooldowns.ultimateMax,
       icon: <Zap className="h-6 w-6 stroke-[2]" />,
     },
   ];
 
+  // Subtle ready-pulse when any ability cooldown reaches 0
+  useEffect(() => {
+    const prev = prevCdRef.current;
+    const now = Date.now();
+    const updates: Record<string, number> = {};
+    for (const a of allActions) {
+      const was = prev[a.id] ?? 0;
+      if (was > 0.01 && a.cooldown <= 0.001) {
+        updates[a.id] = now;
+      }
+      prev[a.id] = a.cooldown;
+    }
+    if (Object.keys(updates).length > 0) {
+      setReadyFlash((old) => ({ ...old, ...updates }));
+    }
+  });
+
   // Show ONLY unlocked abilities (no greyed-out locked buttons)
   const visibleActions = allActions.filter((a) => editMode || unlocked.has(a.ability));
+  const now = Date.now();
 
   const updateJoystick = (clientX: number, clientY: number) => {
     const origin = originRef.current;
@@ -421,30 +581,36 @@ export function MobileControls({
       }}
       className="pointer-events-auto relative h-[206px] w-[240px] shrink-0 touch-none"
     >
-      {visibleActions.map((spec) => (
-        <PadButton
-          key={spec.id}
-          spec={spec}
-          highlighted={hi === spec.id}
-          newlyUnlocked={hud.newlyUnlockedAbility === spec.ability}
-          haptics={haptics}
-          editMode={editMode}
-          offset={customOffsets[spec.id] ?? { dx: 0, dy: 0 }}
-          mirror={mirror}
-          anchorX={anchorX}
-          anchorY={anchorY}
-          onPress={() => {
-            if (spec.id === 'block') onContinuous({ blockHeld: true });
-            if (spec.id === 'jump') onContinuous({ jumpHeld: true });
-            onAction(spec.id);
-          }}
-          onRelease={() => {
-            if (spec.id === 'block') onContinuous({ blockHeld: false });
-            if (spec.id === 'jump') onContinuous({ jumpHeld: false });
-          }}
-          onDragOffset={(next) => onUpdateOffset?.(spec.id, next)}
-        />
-      ))}
+      {visibleActions.map((spec) => {
+        const flashTs = readyFlash[spec.id] ?? 0;
+        const justReady = flashTs > 0 && now - flashTs < 600;
+        return (
+          <PadButton
+            key={spec.id}
+            spec={spec}
+            highlighted={hi === spec.id}
+            newlyUnlocked={hud.newlyUnlockedAbility === spec.ability}
+            justReady={justReady}
+            flashKey={flashTs}
+            haptics={haptics}
+            editMode={editMode}
+            offset={customOffsets[spec.id] ?? { dx: 0, dy: 0 }}
+            mirror={mirror}
+            anchorX={anchorX}
+            anchorY={anchorY}
+            onPress={() => {
+              if (spec.id === 'block') onContinuous({ blockHeld: true });
+              if (spec.id === 'jump') onContinuous({ jumpHeld: true });
+              onAction(spec.id);
+            }}
+            onRelease={() => {
+              if (spec.id === 'block') onContinuous({ blockHeld: false });
+              if (spec.id === 'jump') onContinuous({ jumpHeld: false });
+            }}
+            onDragOffset={(next) => onUpdateOffset?.(spec.id, next)}
+          />
+        );
+      })}
     </div>
   );
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AbilityDock } from './components/AbilityDock';
 import { CampaignModal } from './components/CampaignModal';
 import { GameHud } from './components/GameHud';
 import { MobileControls } from './components/MobileControls';
@@ -60,6 +61,7 @@ const INITIAL_HUD: HudSnapshot = {
   thorAwakened: false,
   thorAwakenTimer: 0,
   thorFlightFuel: 1,
+  flightActive: false,
   axeAvailable: true,
   axeState: 'held',
   thorCombo: 0,
@@ -72,19 +74,31 @@ const INITIAL_HUD: HudSnapshot = {
   doomAbsorbActive: false,
   doomChargingUltimate: false,
   doomUltimateProgress: 0,
+  doomEnergy: 20,
   doomState: 'idle',
   matchTime: 0,
   cooldowns: {
-    throw: 0,
-    throwMax: 3.2,
-    lightning: 0,
-    lightningMax: 6.2,
-    slam: 0,
-    slamMax: 7.5,
+    light: 0,
+    lightMax: 0.4,
+    heavy: 0,
+    heavyMax: 1.5,
     dodge: 0,
-    dodgeMax: 0.55,
+    dodgeMax: 2.0,
+    jump: 0,
+    jumpMax: 1.0,
+    throw: 0,
+    throwMax: 6.0,
+    lightning: 0,
+    lightningMax: 10.0,
+    slam: 0,
+    slamMax: 15.0,
+    flight: 0,
+    flightMax: 12.0,
     awakening: 0,
-    awakeningMax: 16,
+    awakeningMax: 35.0,
+    ultimate: 0,
+    ultimateMax: 60.0,
+    cdrPercent: 0,
   },
   stats: {
     elapsedSec: 0,
@@ -613,6 +627,9 @@ export default function App() {
           onReturnTitle={() => engineRef.current?.returnToTitle()}
         />
       )}
+
+      {/* Desktop Icon-First Cooldown Dock (shown when touch controls are hidden) */}
+      {!isPortrait && activeCombat && !showTouchControls && <AbilityDock hud={hud} />}
 
       {/* Dynamic Monochrome Touch Controls + Drag Customizer */}
       {!isPortrait && showTouchControls && (

@@ -51,13 +51,18 @@ export function TutorialOverlay({
     <div className="pointer-events-none fixed inset-x-0 top-16 z-30 flex justify-center px-4">
       <div className="pointer-events-auto editorial-panel flex w-full max-w-md items-center justify-between gap-4 rounded-sm border-[#c8a45e]/40 px-4 py-2.5">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="font-num font-semibold text-[#c8a45e]">
               {tutorial.stepIndex + 1}/{tutorial.totalSteps}
             </span>
             <span className="font-display text-base font-bold text-[#ebe6dc]">
               {tutorial.title}
             </span>
+            {tutorial.cooldownHint && (
+              <span className="font-num rounded-[2px] border border-[#c8a45e]/40 bg-[#c8a45e]/12 px-1.5 py-0.5 text-[10px] font-medium text-[#f2d694]">
+                {tutorial.cooldownHint}
+              </span>
+            )}
           </div>
           <p className="mt-0.5 text-xs leading-snug text-[#9e9b93]">{tutorial.instruction}</p>
         </div>

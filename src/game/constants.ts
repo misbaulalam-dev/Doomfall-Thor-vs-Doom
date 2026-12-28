@@ -30,18 +30,36 @@ export const THOR_FLIGHT_ACCEL = 42;
 export const THOR_DODGE_SPEED = 15.6;
 export const THOR_DODGE_DURATION = 0.28;
 export const THOR_DODGE_IFRAMES = 0.22;
-export const THOR_DODGE_COOLDOWN = 0.55;
+export const THOR_LIGHT_COOLDOWN = 0.4;
+export const THOR_HEAVY_COOLDOWN = 1.5;
+export const THOR_DODGE_COOLDOWN = 2.0;
+export const THOR_JUMP_COOLDOWN = 1.0;
+export const THOR_THROW_COOLDOWN = 6.0;
+export const THOR_LIGHTNING_COOLDOWN = 10.0;
+export const THOR_SLAM_COOLDOWN = 15.0;
+export const THOR_FLIGHT_COOLDOWN = 12.0;
+export const THOR_AWAKEN_DURATION = 11.0;
+export const THOR_AWAKEN_ENERGY_COST = 55;
+export const THOR_AWAKEN_COOLDOWN = 35.0;
+export const THOR_AWAKEN_DMG_MULT = 1.32;
+export const THOR_ULTIMATE_COOLDOWN = 60.0;
+export const THOR_MAX_CDR = 0.30;
+export const THOR_GUARD_MIN_STAMINA = 6;
+export const THOR_GUARD_STAMINA_DRAIN = 12; // per second while holding Guard
+export const THOR_DODGE_STAMINA_COST = 14;
 export const THOR_PARRY_WINDOW = 0.19;
 export const THOR_MAX_HP = 1000;
 export const THOR_MAX_STAMINA = 100;
 export const THOR_STAMINA_REGEN = 28;
-export const THOR_AWAKEN_DURATION = 11.0;
-export const THOR_AWAKEN_ENERGY_COST = 55;
-export const THOR_AWAKEN_COOLDOWN = 16.0;
-export const THOR_AWAKEN_DMG_MULT = 1.32;
 
 export const DOOM_WALK_SPEED = 5.4;
 export const DOOM_MAX_HP = 1650;
+export const DOOM_MAX_STAMINA = 100;
+export const DOOM_STAMINA_REGEN = 24;
+export const DOOM_DODGE_COOLDOWN = 2.5;
+export const DOOM_DODGE_STAMINA_COST = 16;
+export const DOOM_ULTIMATE_ENERGY_COST = 100;
+export const DOOM_ULTIMATE_COOLDOWN = 45.0;
 export const DOOM_SHIELD_MAX_HP = 220;
 export const DOOM_PHASE_2_RATIO = 0.65;
 export const DOOM_PHASE_3_RATIO = 0.30;
@@ -240,7 +258,7 @@ export const THOR_MOVES: Record<ThorMoveId, MoveDef> = {
     staminaCost: 7,
     energyGain: 6,
     energyCost: 0,
-    cooldown: 0,
+    cooldown: THOR_LIGHT_COOLDOWN,
     rangeX: 2.3,
     rangeY: 1.5,
     offsetX: 1.3,
@@ -264,7 +282,7 @@ export const THOR_MOVES: Record<ThorMoveId, MoveDef> = {
     staminaCost: 9,
     energyGain: 8,
     energyCost: 0,
-    cooldown: 0,
+    cooldown: THOR_LIGHT_COOLDOWN,
     rangeX: 2.45,
     rangeY: 1.6,
     offsetX: 1.4,
@@ -288,7 +306,7 @@ export const THOR_MOVES: Record<ThorMoveId, MoveDef> = {
     staminaCost: 12,
     energyGain: 11,
     energyCost: 0,
-    cooldown: 0,
+    cooldown: THOR_LIGHT_COOLDOWN,
     rangeX: 2.8,
     rangeY: 1.7,
     offsetX: 1.55,
@@ -313,7 +331,7 @@ export const THOR_MOVES: Record<ThorMoveId, MoveDef> = {
     staminaCost: 20,
     energyGain: 14,
     energyCost: 0,
-    cooldown: 0,
+    cooldown: THOR_HEAVY_COOLDOWN,
     rangeX: 3.35,
     rangeY: 2.1,
     offsetX: 1.75,
@@ -340,7 +358,7 @@ export const THOR_MOVES: Record<ThorMoveId, MoveDef> = {
     staminaCost: 17,
     energyGain: 13,
     energyCost: 0,
-    cooldown: 0,
+    cooldown: THOR_HEAVY_COOLDOWN,
     rangeX: 2.4,
     rangeY: 2.6,
     offsetX: 1.3,
@@ -364,7 +382,7 @@ export const THOR_MOVES: Record<ThorMoveId, MoveDef> = {
     staminaCost: 9,
     energyGain: 8,
     energyCost: 0,
-    cooldown: 0,
+    cooldown: THOR_LIGHT_COOLDOWN,
     rangeX: 2.7,
     rangeY: 2.1,
     offsetX: 1.4,
@@ -388,7 +406,7 @@ export const THOR_MOVES: Record<ThorMoveId, MoveDef> = {
     staminaCost: 18,
     energyGain: 15,
     energyCost: 0,
-    cooldown: 0,
+    cooldown: THOR_HEAVY_COOLDOWN,
     rangeX: 3.4,
     rangeY: 2.2,
     offsetX: 0.4,
@@ -415,7 +433,7 @@ export const THOR_MOVES: Record<ThorMoveId, MoveDef> = {
     staminaCost: 16,
     energyGain: 12,
     energyCost: 0,
-    cooldown: 3.2,
+    cooldown: THOR_THROW_COOLDOWN,
     rangeX: 12,
     rangeY: 1.6,
     offsetX: 1.2,
@@ -442,7 +460,7 @@ export const THOR_MOVES: Record<ThorMoveId, MoveDef> = {
     staminaCost: 22,
     energyGain: 16,
     energyCost: 0,
-    cooldown: 6.2,
+    cooldown: THOR_LIGHTNING_COOLDOWN,
     rangeX: 2.8,
     rangeY: 5.5,
     offsetX: 0,
@@ -468,7 +486,7 @@ export const THOR_MOVES: Record<ThorMoveId, MoveDef> = {
     staminaCost: 28,
     energyGain: 18,
     energyCost: 0,
-    cooldown: 7.5,
+    cooldown: THOR_SLAM_COOLDOWN,
     rangeX: 4.9,
     rangeY: 2.4,
     offsetX: 0,
@@ -524,7 +542,7 @@ export const THOR_MOVES: Record<ThorMoveId, MoveDef> = {
     staminaCost: 0,
     energyGain: 0,
     energyCost: 100,
-    cooldown: 0,
+    cooldown: THOR_ULTIMATE_COOLDOWN,
     rangeX: 8.2,
     rangeY: 4.5,
     offsetX: 0,
@@ -553,10 +571,10 @@ export const DOOM_MOVES: Record<DoomMoveId, MoveDef> = {
     recovery: 0.22,
     damage: 52,
     chipDamage: 8,
-    staminaCost: 0,
-    energyGain: 0,
+    staminaCost: 8,
+    energyGain: 7,
     energyCost: 0,
-    cooldown: 0,
+    cooldown: 0.6,
     rangeX: 2.35,
     rangeY: 1.6,
     offsetX: 1.35,
@@ -577,10 +595,10 @@ export const DOOM_MOVES: Record<DoomMoveId, MoveDef> = {
     recovery: 0.26,
     damage: 66,
     chipDamage: 12,
-    staminaCost: 0,
-    energyGain: 0,
+    staminaCost: 10,
+    energyGain: 9,
     energyCost: 0,
-    cooldown: 0,
+    cooldown: 0.9,
     rangeX: 2.6,
     rangeY: 1.7,
     offsetX: 1.45,
@@ -601,10 +619,10 @@ export const DOOM_MOVES: Record<DoomMoveId, MoveDef> = {
     recovery: 0.34,
     damage: 86,
     chipDamage: 16,
-    staminaCost: 0,
-    energyGain: 0,
+    staminaCost: 14,
+    energyGain: 10,
     energyCost: 0,
-    cooldown: 2.4,
+    cooldown: 3.0,
     rangeX: 2.95,
     rangeY: 1.85,
     offsetX: 1.55,
@@ -626,10 +644,10 @@ export const DOOM_MOVES: Record<DoomMoveId, MoveDef> = {
     recovery: 0.42,
     damage: 118,
     chipDamage: 22,
-    staminaCost: 0,
-    energyGain: 0,
+    staminaCost: 18,
+    energyGain: 12,
     energyCost: 0,
-    cooldown: 6.5,
+    cooldown: 7.5,
     rangeX: 2.45,
     rangeY: 1.9,
     offsetX: 1.35,
@@ -652,10 +670,10 @@ export const DOOM_MOVES: Record<DoomMoveId, MoveDef> = {
     recovery: 0.3,
     damage: 88,
     chipDamage: 15,
-    staminaCost: 0,
-    energyGain: 0,
+    staminaCost: 14,
+    energyGain: 10,
     energyCost: 0,
-    cooldown: 4.5,
+    cooldown: 5.5,
     rangeX: 3.1,
     rangeY: 2.1,
     offsetX: 1.5,
@@ -678,10 +696,10 @@ export const DOOM_MOVES: Record<DoomMoveId, MoveDef> = {
     recovery: 0.32,
     damage: 94,
     chipDamage: 20,
-    staminaCost: 0,
-    energyGain: 0,
-    energyCost: 0,
-    cooldown: 3.8,
+    staminaCost: 16,
+    energyGain: 10,
+    energyCost: 10,
+    cooldown: 4.5,
     rangeX: 3.6,
     rangeY: 2.2,
     offsetX: 1.6,
@@ -703,10 +721,10 @@ export const DOOM_MOVES: Record<DoomMoveId, MoveDef> = {
     recovery: 0.34,
     damage: 74,
     chipDamage: 16,
-    staminaCost: 0,
-    energyGain: 0,
+    staminaCost: 12,
+    energyGain: 8,
     energyCost: 0,
-    cooldown: 3.2,
+    cooldown: 4.0,
     rangeX: 12,
     rangeY: 1.5,
     offsetX: 1.1,
@@ -728,10 +746,10 @@ export const DOOM_MOVES: Record<DoomMoveId, MoveDef> = {
     recovery: 0.42,
     damage: 58,
     chipDamage: 14,
-    staminaCost: 0,
-    energyGain: 0,
-    energyCost: 0,
-    cooldown: 6.2,
+    staminaCost: 20,
+    energyGain: 6,
+    energyCost: 18,
+    cooldown: 8.0,
     rangeX: 14,
     rangeY: 2.2,
     offsetX: 1.1,
@@ -753,10 +771,10 @@ export const DOOM_MOVES: Record<DoomMoveId, MoveDef> = {
     recovery: 0.16,
     damage: 0,
     chipDamage: 0,
-    staminaCost: 0,
+    staminaCost: 12,
     energyGain: 0,
-    energyCost: 0,
-    cooldown: 11.5,
+    energyCost: 20,
+    cooldown: 14.0,
     rangeX: 0,
     rangeY: 0,
     offsetX: 0,
@@ -777,10 +795,10 @@ export const DOOM_MOVES: Record<DoomMoveId, MoveDef> = {
     recovery: 0.36,
     damage: 0,
     chipDamage: 0,
-    staminaCost: 0,
+    staminaCost: 16,
     energyGain: 0,
-    energyCost: 0,
-    cooldown: 7.2,
+    energyCost: 12,
+    cooldown: 8.5,
     rangeX: 0,
     rangeY: 0,
     offsetX: 0,
@@ -801,10 +819,10 @@ export const DOOM_MOVES: Record<DoomMoveId, MoveDef> = {
     recovery: 0.36,
     damage: 116,
     chipDamage: 26,
-    staminaCost: 0,
-    energyGain: 0,
-    energyCost: 0,
-    cooldown: 8.0,
+    staminaCost: 18,
+    energyGain: 8,
+    energyCost: 16,
+    cooldown: 10.0,
     rangeX: 2.9,
     rangeY: 3.8,
     offsetX: 0,
@@ -827,10 +845,10 @@ export const DOOM_MOVES: Record<DoomMoveId, MoveDef> = {
     recovery: 0.32,
     damage: 0,
     chipDamage: 0,
-    staminaCost: 0,
+    staminaCost: 10,
     energyGain: 0,
     energyCost: 0,
-    cooldown: 13.5,
+    cooldown: 15.0,
     rangeX: 0,
     rangeY: 0,
     offsetX: 0,
@@ -851,10 +869,10 @@ export const DOOM_MOVES: Record<DoomMoveId, MoveDef> = {
     recovery: 0.34,
     damage: 64,
     chipDamage: 14,
-    staminaCost: 0,
-    energyGain: 0,
-    energyCost: 0,
-    cooldown: 11.0,
+    staminaCost: 22,
+    energyGain: 8,
+    energyCost: 24,
+    cooldown: 14.0,
     rangeX: 13,
     rangeY: 2.2,
     offsetX: 1.0,
@@ -878,8 +896,8 @@ export const DOOM_MOVES: Record<DoomMoveId, MoveDef> = {
     chipDamage: 58,
     staminaCost: 0,
     energyGain: 0,
-    energyCost: 0,
-    cooldown: 22.0,
+    energyCost: DOOM_ULTIMATE_ENERGY_COST,
+    cooldown: DOOM_ULTIMATE_COOLDOWN,
     rangeX: 7.4,
     rangeY: 4.5,
     offsetX: 0,

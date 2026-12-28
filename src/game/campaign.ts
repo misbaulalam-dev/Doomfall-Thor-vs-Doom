@@ -312,12 +312,33 @@ export function getXpProgressInLevel(xp: number): { level: number; current: numb
   return { level: 30, current: 1, required: 1 };
 }
 
-export function getThorUpgradeStats(xp: number): { maxHp: number; damageMult: number; defenseMult: number } {
+export function getThorCooldownReduction(powerLevel: number): number {
+  const clamped = Math.max(1, Math.min(30, Math.floor(powerLevel)));
+  // Smooth recovery improvement up to hard 30% cap (reached at level 26+)
+  return Number(Math.min(0.3, (clamped - 1) * 0.012).toFixed(3));
+}
+
+export function getEffectiveCooldown(baseCooldown: number, powerLevel: number): number {
+  if (baseCooldown <= 0) return 0;
+  const cdr = getThorCooldownReduction(powerLevel);
+  return Number((baseCooldown * (1 - cdr)).toFixed(2));
+}
+
+export function getThorUpgradeStats(xp: number): {
+  maxHp: number;
+  damageMult: number;
+  defenseMult: number;
+  cooldownReduction: number;
+  staminaRegenMult: number;
+} {
   const powerLevel = getThorPowerLevel(xp);
+  const cooldownReduction = getThorCooldownReduction(powerLevel);
   return {
     maxHp: Math.round(1000 + (powerLevel - 1) * 18),
-    damageMult: Number((1 + (powerLevel - 1) * 0.015).toFixed(3)),
+    damageMult: Number((1 + (powerLevel - 1) * 0.018).toFixed(3)),
     defenseMult: Number(Math.max(0.76, 1 - (powerLevel - 1) * 0.008).toFixed(3)),
+    cooldownReduction,
+    staminaRegenMult: Number((1 + (powerLevel - 1) * 0.01).toFixed(3)),
   };
 }
 

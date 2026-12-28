@@ -1,5 +1,5 @@
 import type { DoomTierConfig } from './campaign';
-import { ARENA_HALF_WIDTH, DIFFICULTY_CONFIGS } from './constants';
+import { ARENA_HALF_WIDTH, DIFFICULTY_CONFIGS, DOOM_DODGE_STAMINA_COST, DOOM_MOVES } from './constants';
 import type { BossPhase, CombatState, Difficulty, DoomMoveId, ThorMoveId } from './types';
 
 export interface AiContext {
@@ -10,6 +10,9 @@ export interface AiContext {
   doomX: number;
   doomY: number;
   doomHpRatio: number;
+  doomStamina: number;
+  doomEnergy: number;
+  doomDodgeCooldown: number;
   doomState: CombatState;
   doomShieldActive: boolean;
   doomAbsorbActive: boolean;
@@ -67,7 +70,20 @@ export class DoomTacticalAI {
   }
 
   private allowed(ctx: AiContext, id: DoomMoveId): boolean {
-    return ctx.doomTier.allowedMoves.includes(id) && (ctx.doomCooldowns[id] ?? 0) <= 0;
+    if (!ctx.doomTier.allowedMoves.includes(id)) return false;
+    if ((ctx.doomCooldowns[id] ?? 0) > 0) return false;
+    const def = DOOM_MOVES[id];
+    if (ctx.doomStamina < def.staminaCost) return false;
+    if (ctx.doomEnergy < def.energyCost) return false;
+    return true;
+  }
+
+  private canDodge(ctx: AiContext): boolean {
+    return ctx.doomTier.canDodge && ctx.doomDodgeCooldown <= 0 && ctx.doomStamina >= DOOM_DODGE_STAMINA_COST;
+  }
+
+  private canBlock(ctx: AiContext): boolean {
+    return ctx.doomTier.canBlock && ctx.doomStamina >= 8;
   }
 
   public update(ctx: AiContext): AiDecision {
@@ -86,9 +102,17 @@ export class DoomTacticalAI {
       if (this.reactionQueue.delay <= 0) {
         const queued = this.reactionQueue.action;
         this.reactionQueue = null;
-        if (queued === 'block') return { moveX: 0, wantsBlock: true, wantsDodge: false, triggerMove: null };
-        if (queued === 'dodge') return { moveX: -towardPlayer, wantsBlock: false, wantsDodge: true, triggerMove: null };
-        return { moveX: 0, wantsBlock: false, wantsDodge: false, triggerMove: queued };
+        if (queued === 'block') {
+          if (this.canBlock(ctx)) return { moveX: 0, wantsBlock: true, wantsDodge: false, triggerMove: null };
+          return { moveX: -towardPlayer * 0.6, wantsBlock: false, wantsDodge: false, triggerMove: null };
+        }
+        if (queued === 'dodge') {
+          if (this.canDodge(ctx)) return { moveX: -towardPlayer, wantsBlock: false, wantsDodge: true, triggerMove: null };
+          return { moveX: -towardPlayer * 0.6, wantsBlock: this.canBlock(ctx), wantsDodge: false, triggerMove: null };
+        }
+        if (this.allowed(ctx, queued)) {
+          return { moveX: 0, wantsBlock: false, wantsDodge: false, triggerMove: queued };
+        }
       }
     }
 
@@ -202,13 +226,15 @@ export class DoomTacticalAI {
       return { moveX: 0, wantsBlock: false, wantsDodge: false, triggerMove: 'doom_counter' };
     }
 
-    // Punish thrown axe or exhausted stamina
+    // Punish thrown axe or exhausted stamina (obeys cooldowns & stamina)
     if ((ctx.thorAxeAway || ctx.thorStaminaRatio < 0.22) && absDist < 3.6) {
       if (this.allowed(ctx, 'doom_grapple') && Math.random() < 0.52) {
         return { moveX: towardPlayer, wantsBlock: false, wantsDodge: false, triggerMove: 'doom_grapple' };
       }
-      this.comboFollowup = 'doom_kick';
-      return { moveX: towardPlayer, wantsBlock: false, wantsDodge: false, triggerMove: 'doom_punch_2' };
+      if (this.allowed(ctx, 'doom_punch_2')) {
+        this.comboFollowup = 'doom_kick';
+        return { moveX: towardPlayer, wantsBlock: false, wantsDodge: false, triggerMove: 'doom_punch_2' };
+      }
     }
 
     // Strategic shield activation (tactician+ tiers)
@@ -224,7 +250,7 @@ export class DoomTacticalAI {
     // Close range (< 2.85)
     if (absDist < 2.85) {
       const r = Math.random();
-      if (r < 0.36) {
+      if (r < 0.36 && this.allowed(ctx, 'doom_punch_1')) {
         if (Math.random() < (tier.id === 'iron' ? 0.35 : 0.72)) {
           this.comboFollowup = Math.random() < 0.5 ? 'doom_punch_2' : 'doom_kick';
         }
@@ -239,10 +265,10 @@ export class DoomTacticalAI {
       if (r < 0.88 && this.allowed(ctx, 'doom_energy_strike')) {
         return { moveX: 0, wantsBlock: false, wantsDodge: false, triggerMove: 'doom_energy_strike' };
       }
-      if (tier.canDodge) {
+      if (this.canDodge(ctx)) {
         return { moveX: -towardPlayer, wantsBlock: false, wantsDodge: true, triggerMove: null };
       }
-      return { moveX: -towardPlayer, wantsBlock: tier.canBlock, wantsDodge: false, triggerMove: null };
+      return { moveX: -towardPlayer, wantsBlock: this.canBlock(ctx), wantsDodge: false, triggerMove: null };
     }
 
     // Mid range (< 6.5)

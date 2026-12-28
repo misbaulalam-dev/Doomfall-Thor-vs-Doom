@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { DoomTacticalAI } from './ai';
 import {
   CAMPAIGN_LEVELS,
   computeStarsEarned,
   getCampaignLevel,
   getDoomTierConfig,
+  getEffectiveCooldown,
+  getThorCooldownReduction,
   getThorPowerLevel,
   getThorUpgradeStats,
   getUnlockedAbilities,
@@ -19,7 +22,22 @@ import {
   resolveAnimationClipName,
   resolveGLTFResourceUrl,
 } from './characters';
-import { ARENAS, DEFAULT_SETTINGS } from './constants';
+import {
+  ARENAS,
+  DEFAULT_SETTINGS,
+  DOOM_MOVES,
+  THOR_AWAKEN_COOLDOWN,
+  THOR_DODGE_COOLDOWN,
+  THOR_FLIGHT_COOLDOWN,
+  THOR_HEAVY_COOLDOWN,
+  THOR_JUMP_COOLDOWN,
+  THOR_LIGHT_COOLDOWN,
+  THOR_LIGHTNING_COOLDOWN,
+  THOR_MAX_CDR,
+  THOR_SLAM_COOLDOWN,
+  THOR_THROW_COOLDOWN,
+  THOR_ULTIMATE_COOLDOWN,
+} from './constants';
 import { createDefaultCampaignSave, migrateGraphicsPreset, normalizeSettings } from './storage';
 import { ABILITY_TUTORIAL_MAP, LEVEL1_TUTORIAL_STEPS, TutorialController } from './tutorial';
 
@@ -254,4 +272,101 @@ test('glTF sidecar resource resolver matches relative textures, folder prefixes,
     resolveGLTFResourceUrl('textures/MI_1039506_Equip_02_baseColor.png', map),
     null
   );
+});
+
+test('Thor and Doom cooldown timings match exact specification and CDR caps at 30%', () => {
+  assert.equal(THOR_LIGHT_COOLDOWN, 0.4);
+  assert.equal(THOR_HEAVY_COOLDOWN, 1.5);
+  assert.equal(THOR_DODGE_COOLDOWN, 2.0);
+  assert.equal(THOR_JUMP_COOLDOWN, 1.0);
+  assert.equal(THOR_THROW_COOLDOWN, 6.0);
+  assert.equal(THOR_LIGHTNING_COOLDOWN, 10.0);
+  assert.equal(THOR_SLAM_COOLDOWN, 15.0);
+  assert.equal(THOR_FLIGHT_COOLDOWN, 12.0);
+  assert.equal(THOR_AWAKEN_COOLDOWN, 35.0);
+  assert.equal(THOR_ULTIMATE_COOLDOWN, 60.0);
+  assert.equal(THOR_MAX_CDR, 0.3);
+
+  // Every Doom move obeys a positive cooldown; ultimate requires full 100 energy
+  for (const [id, def] of Object.entries(DOOM_MOVES)) {
+    assert.ok(def.cooldown > 0, `Doom move ${id} must have a positive cooldown`);
+  }
+  assert.equal(DOOM_MOVES.ultimate_doom.energyCost, 100);
+
+  // Level 1 has 0% CDR; level 30 and extreme levels strictly cap at 30%
+  assert.equal(getThorCooldownReduction(1), 0);
+  assert.equal(getEffectiveCooldown(60, 1), 60);
+  assert.ok(getThorCooldownReduction(10) > 0 && getThorCooldownReduction(10) < 0.3);
+  assert.equal(getThorCooldownReduction(26), 0.3);
+  assert.equal(getThorCooldownReduction(30), 0.3);
+  assert.equal(getThorCooldownReduction(999), 0.3);
+  assert.equal(getEffectiveCooldown(60, 30), 42);
+  assert.equal(getEffectiveCooldown(10, 30), 7);
+
+  // Upgrade stats improve damage, stamina regen, and cooldown reduction
+  const lvl1 = getThorUpgradeStats(0);
+  const lvl20 = getThorUpgradeStats(20000);
+  assert.ok(lvl20.damageMult > lvl1.damageMult);
+  assert.ok(lvl20.staminaRegenMult > lvl1.staminaRegenMult);
+  assert.ok(lvl20.cooldownReduction <= 0.3);
+});
+
+test('Doom AI strictly respects cooldowns, stamina, and energy limits', () => {
+  const ai = new DoomTacticalAI();
+  const tier = getDoomTierConfig(30);
+  const allOnCooldown: Record<string, number> = {};
+  for (const id of Object.keys(DOOM_MOVES)) {
+    allOnCooldown[id] = 10;
+  }
+
+  for (let i = 0; i < 40; i++) {
+    const decision = ai.update({
+      dt: 0.2,
+      difficulty: 'hardcore',
+      doomTier: tier,
+      bossPhase: 3,
+      doomX: 1,
+      doomY: 0,
+      doomHpRatio: 0.25,
+      doomStamina: 0,
+      doomEnergy: 0,
+      doomDodgeCooldown: 5,
+      doomState: 'idle',
+      doomShieldActive: false,
+      doomAbsorbActive: false,
+      doomCooldowns: allOnCooldown,
+      thorX: 0,
+      thorY: 0,
+      thorState: 'idle',
+      thorMoveId: null,
+      thorMovePhase: 'startup',
+      thorStaminaRatio: 1,
+      thorAxeAway: false,
+      thorAwakened: false,
+    });
+    assert.equal(decision.triggerMove, null);
+    assert.equal(decision.wantsDodge, false);
+    assert.equal(decision.wantsBlock, false);
+  }
+});
+
+test('all tutorial ability lessons explain cooldown or stamina rules', () => {
+  const blockStep = LEVEL1_TUTORIAL_STEPS.find((s) => s.abilityFocus === 'block');
+  assert.ok(blockStep?.cooldownHint?.toLowerCase().includes('stamina'));
+  assert.ok(blockStep?.cooldownHint?.toLowerCase().includes('no cooldown'));
+
+  for (const ability of [
+    'heavy',
+    'dodge',
+    'jump',
+    'throw',
+    'lightning',
+    'slam',
+    'flight',
+    'awakening',
+    'ultimate',
+  ] as const) {
+    const step = ABILITY_TUTORIAL_MAP[ability];
+    assert.ok(step?.cooldownHint && step.cooldownHint.includes('CD'), `${ability} tutorial must mention cooldown`);
+  }
 });
