@@ -1,0 +1,254 @@
+@import "tailwindcss";
+
+:root {
+  --font-display: "Barlow Condensed", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  --surface-charcoal: #101216;
+  --surface-steel: #191d24;
+  --surface-panel: rgba(16, 19, 24, 0.9);
+  --border-subtle: rgba(235, 230, 220, 0.14);
+  --border-strong: rgba(200, 164, 94, 0.45);
+  --text-ivory: #ebe6dc;
+  --text-muted: #9e9b93;
+  --accent-gold: #c8a45e;
+  --accent-thor: #7fb3d5;
+  --accent-doom: #3a8a63;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--surface-charcoal);
+  color: var(--text-ivory);
+  font-family: var(--font-body);
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.editorial-panel {
+  background-color: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+}
+
+.editorial-button {
+  background-color: rgba(22, 26, 32, 0.86);
+  border: 1px solid rgba(235, 230, 220, 0.18);
+  color: var(--text-ivory);
+  transition: transform 95ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.editorial-button:hover:not(:disabled) {
+  background-color: rgba(34, 39, 48, 0.94);
+  border-color: rgba(200, 164, 94, 0.55);
+}
+
+.editorial-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.combat-pad {
+  background: radial-gradient(circle at 32% 28%, rgba(44, 50, 60, 0.88), rgba(14, 17, 22, 0.9));
+  border: 1.5px solid rgba(235, 230, 220, 0.24);
+  color: var(--text-ivory);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 85ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 110ms ease,
+    box-shadow 110ms ease;
+}
+
+.combat-pad:active,
+.combat-pad[data-active="true"] {
+  transform: scale(0.92);
+  border-color: rgba(200, 164, 94, 0.72);
+}
+
+@keyframes unlockPop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.unlock-pop {
+  animation: unlockPop 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes floatDamage {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -26px) scale(0.92);
+  }
+}
+
+.damage-popup {
+  animation: floatDamage 700ms ease-out forwards;
+}
+
+.tutorial-highlight {
+  outline: 2.5px solid #c8a45e;
+  outline-offset: 4px;
+  box-shadow: 0 0 22px rgba(200, 164, 94, 0.55);
+}
+
+.high-contrast {
+  --border-subtle: rgba(255, 255, 255, 0.48);
+  --surface-panel: rgba(8, 10, 12, 0.96);
+  --text-muted: #d6d2c8;
+}
+
+.large-text {
+  font-size: 112%;
+}
+
+.safe-area-hud {
+  padding-top: max(8px, env(safe-area-inset-top));
+  padding-left: max(14px, env(safe-area-inset-left));
+  padding-right: max(14px, env(safe-area-inset-right));
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+.scroll-thin::-webkit-scrollbar {
+  width: 6px;
+}
+.scroll-thin::-webkit-scrollbar-thumb {
+  background: rgba(235, 230, 220, 0.18);
+  border-radius: 3px;
+}
+
+/* Text-based cinematic main menu link */
+.menu-link {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  color: rgba(235, 230, 220, 0.72);
+  padding: 0.32rem 0 0.32rem 0.9rem;
+  transition: color 150ms ease, transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.menu-link::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 2px;
+  height: 0;
+  transform: translateY(-50%);
+  background-color: var(--accent-gold);
+  transition: height 160ms cubic-bezier(0.16, 1, 0.3, 1), opacity 150ms ease;
+  opacity: 0;
+}
+.menu-link:hover:not(:disabled),
+.menu-link:focus-visible:not(:disabled),
+.menu-link[data-primary="true"]:not(:disabled) {
+  color: var(--text-ivory);
+  transform: translateX(4px);
+}
+.menu-link:hover:not(:disabled)::before,
+.menu-link:focus-visible:not(:disabled)::before,
+.menu-link[data-primary="true"]:not(:disabled)::before {
+  height: 1.05rem;
+  opacity: 1;
+}
+.menu-link:focus-visible {
+  outline: none;
+}
+
+/* Custom game-style range slider (replaces generic browser chrome) */
+.game-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 1px;
+  background: rgba(235, 230, 220, 0.16);
+  cursor: pointer;
+}
+.game-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 18px;
+  border-radius: 1px;
+  background: var(--text-ivory);
+  border: 1.5px solid var(--accent-gold);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  transition: transform 90ms ease, background-color 90ms ease;
+}
+.game-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.08);
+  background: #f8f4ec;
+}
+.game-slider::-moz-range-thumb {
+  width: 12px;
+  height: 18px;
+  border-radius: 1px;
+  background: var(--text-ivory);
+  border: 1.5px solid var(--accent-gold);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+}
+
+/* Tactile game-style toggle switch */
+.game-toggle {
+  position: relative;
+  width: 44px;
+  height: 22px;
+  border-radius: 2px;
+  border: 1px solid rgba(235, 230, 220, 0.22);
+  background: #171a21;
+  transition: background-color 140ms ease, border-color 140ms ease;
+  cursor: pointer;
+}
+.game-toggle[data-checked="true"] {
+  background: rgba(200, 164, 94, 0.28);
+  border-color: rgba(200, 164, 94, 0.72);
+}
+.game-toggle-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 1px;
+  background: #9e9b93;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease;
+}
+.game-toggle[data-checked="true"] .game-toggle-thumb {
+  transform: translateX(22px);
+  background: var(--text-ivory);
+}
+

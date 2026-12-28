@@ -1,0 +1,8 @@
+{
+  "name": "Doomfall: Thor vs Doom v1",
+  "description": "A cinematic low-poly 3D superhero boss fighting game pitting Thor against a three-phase Doctor Doom AI with Rapier physics, mobile multitouch controls, and procedural thunderstorm audio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
