@@ -12,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { ActionButton, ControlOffset, HudSnapshot, InputSnapshot, UnlockableAbility } from '../game/types';
+import { triggerNativeHaptic } from '../native/android';
 
 interface MobileControlsProps {
   hud: HudSnapshot;
@@ -45,11 +46,7 @@ interface ActionSpec {
 
 function triggerHaptic(enabled: boolean, ms = 10): void {
   if (!enabled) return;
-  try {
-    navigator.vibrate?.(ms);
-  } catch {
-    // Unsupported platform
-  }
+  triggerNativeHaptic(ms);
 }
 
 function PadButton({

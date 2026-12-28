@@ -36,6 +36,11 @@ import type {
   MusicState,
   UnlockableAbility,
 } from './game/types';
+import {
+  enforceAndroidImmersiveLandscape,
+  hideAndroidSplash,
+  initAndroidNative,
+} from './native/android';
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'loading',
@@ -116,6 +121,7 @@ const INITIAL_HUD: HudSnapshot = {
 };
 
 function requestLandscapeAndFullscreen(): void {
+  void enforceAndroidImmersiveLandscape();
   try {
     const docEl = document.documentElement as HTMLElement & {
       webkitRequestFullscreen?: () => Promise<void>;
@@ -139,6 +145,13 @@ export default function App() {
   const keysHeldRef = useRef<Set<string>>(new Set());
   const autoStartedRef = useRef(false);
   const wasTutorialPausedRef = useRef(false);
+  const splashHiddenRef = useRef(false);
+  const uiStateRef = useRef({
+    phase: INITIAL_HUD.phase,
+    showCampaign: false,
+    showSettings: false,
+    customizeControls: false,
+  });
 
   const [settings, setSettings] = useState<GameSettings>(() =>
     typeof window !== 'undefined' ? loadSettings() : { ...DEFAULT_SETTINGS }
@@ -239,7 +252,59 @@ export default function App() {
         ? 'gameover'
         : 'playing';
     document.body.dataset.state = mapped;
-  }, [hud.phase]);
+    uiStateRef.current = {
+      phase: hud.phase,
+      showCampaign,
+      showSettings,
+      customizeControls,
+    };
+    if (hud.phase !== 'loading' && !splashHiddenRef.current) {
+      splashHiddenRef.current = true;
+      void hideAndroidSplash();
+    }
+  }, [hud.phase, showCampaign, showSettings, customizeControls]);
+
+  // Android native lifecycle: hardware back button, background pause/audio suspend, foreground resume
+  useEffect(() => {
+    return initAndroidNative({
+      onBackButton: () => {
+        const s = uiStateRef.current;
+        if (s.customizeControls) {
+          setCustomizeControls(false);
+          return true;
+        }
+        if (s.showCampaign) {
+          setShowCampaign(false);
+          return true;
+        }
+        if (s.showSettings) {
+          setShowSettings(false);
+          return true;
+        }
+        if (s.phase === 'playing' || s.phase === 'tutorial') {
+          wasTutorialPausedRef.current = s.phase === 'tutorial';
+          engineRef.current?.pauseIfActive();
+          return true;
+        }
+        if (s.phase === 'paused') {
+          engineRef.current?.togglePause();
+          return true;
+        }
+        if (s.phase === 'victory' || s.phase === 'defeat') {
+          engineRef.current?.returnToTitle();
+          return true;
+        }
+        return false; // On title screen, exit app cleanly
+      },
+      onBackground: () => {
+        keysHeldRef.current.clear();
+        engineRef.current?.pauseIfActive();
+      },
+      onForeground: () => {
+        engineRef.current?.resumeAudio();
+      },
+    });
+  }, []);
 
   const handleSettingsChange = useCallback((next: GameSettings) => {
     setSettings(next);

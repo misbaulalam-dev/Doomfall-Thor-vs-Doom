@@ -1,0 +1,29 @@
+{
+	"appId": "com.doomfall.game",
+	"appName": "Doomfall",
+	"webDir": "dist",
+	"backgroundColor": "#101216",
+	"android": {
+		"allowMixedContent": false,
+		"captureInput": true,
+		"webContentsDebuggingEnabled": false,
+		"backgroundColor": "#101216"
+	},
+	"plugins": {
+		"SplashScreen": {
+			"launchShowDuration": 1500,
+			"launchAutoHide": false,
+			"backgroundColor": "#101216",
+			"androidSplashResourceName": "splash",
+			"androidScaleType": "CENTER_CROP",
+			"showSpinner": false,
+			"splashFullScreen": true,
+			"splashImmersive": true
+		},
+		"StatusBar": {
+			"style": "DARK",
+			"overlaysWebView": true,
+			"backgroundColor": "#101216"
+		}
+	}
+}

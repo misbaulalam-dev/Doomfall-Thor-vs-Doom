@@ -801,6 +801,14 @@ export class GameEngine {
     this.audio.unlock();
   }
 
+  public suspendAudio(): void {
+    this.audio.suspend();
+  }
+
+  public resumeAudio(): void {
+    this.audio.resume();
+  }
+
   public startMatch(level?: number): void {
     this.audio.unlock();
     this.tutorial.stop();
@@ -923,6 +931,16 @@ export class GameEngine {
     } else if (this.phase === 'paused') {
       this.phase = this.pausedFromPhase;
       this.lastTimestamp = performance.now();
+      this.emitHud();
+    }
+  }
+
+  public pauseIfActive(): void {
+    this.clearHeldInputs();
+    this.audio.suspend();
+    if (this.phase === 'playing' || this.phase === 'tutorial') {
+      this.pausedFromPhase = this.phase;
+      this.phase = 'paused';
       this.emitHud();
     }
   }

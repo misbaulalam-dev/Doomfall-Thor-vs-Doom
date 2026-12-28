@@ -106,6 +106,18 @@ export class ProceduralAudio {
     }
   }
 
+  public suspend(): void {
+    if (this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  public resume(): void {
+    if (this.ctx && this.ctx.state === 'suspended' && !this.settings.muted) {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
   public setMusicState(state: MusicState): void {
     this.music.setState(state);
   }
